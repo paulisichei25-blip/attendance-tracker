@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Attendance Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --border: #e8e4de;
+    --border-strong: #d0cbc2;
+    --text: #1a1814;
+    --text-muted: #7a7670;
+    --text-light: #b0aba4;
+    --accent: #2d6a4f;
+    --accent-light: #e8f5ee;
+    --accent-text: #1b4332;
+    --danger: #c0392b;
+    --danger-light: #fdf0ef;
+    --danger-text: #7b241c;
+    --warn: #b7791f;
+    --warn-light: #fffbeb;
+    --warn-text: #744210;
+    --radius: 10px;
+    --radius-sm: 6px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    font-size: 15px;
+  }
+  .topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 58px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .logo {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .logo-dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; }
+  .role-switch {
+    display: flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 3px;
+    gap: 2px;
+  }
+  .role-btn {
+    padding: 5px 14px;
+    border-radius: 4px;
+    border: none;
+    background: transparent;
+    font-size: 13px;
+    font-family: 'DM Sans', sans-serif;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-weight: 500;
+    transition: all 0.15s;
+  }
+  .role-btn.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow);
+  }
+  .container { max-width: 860px; margin: 0 auto; padding: 28px 20px; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* Login screens */
+  .login-wrap {
+    max-width: 400px;
+    margin: 60px auto 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+    box-shadow: var(--shadow-md);
+  }
+  .login-title { font-size: 20px; font-weight: 600; margin-bottom: 6px; }
+  .login-sub { font-size: 13px; color: var(--text-muted); margin-bottom: 24px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px; color: var(--text-muted); }
+  .field input, .field select, .field textarea {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 14px;
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--accent);
+    background: #fff;
+  }
+  .field textarea { resize: vertical; min-height: 70px; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 18px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    font-size: 14px;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--surface);
+    color: var(--text);
+    transition: all 0.15s;
+  }
+  .btn:hover { background: var(--bg); }
+  .btn-primary {
+    background: var(--text);
+    color: #fff;
+    border-color: var(--text);
+  }
+  .btn-primary:hover { opacity: 0.88; background: var(--text); }
+  .btn-accent {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+  }
+  .btn-accent:hover { opacity: 0.88; background: var(--accent); }
+  .btn-sm { padding: 5px 12px; font-size: 12px; }
+  .btn-full { width: 100%; justify-content: center; }
+  .btn-danger { color: var(--danger); border-color: #f0bfbb; }
+  .btn-danger:hover { background: var(--danger-light); }
+
+  /* Dashboard */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .section-title { font-size: 17px; font-weight: 600; }
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .stat-num { font-size: 28px; font-weight: 600; letter-spacing: -1px; }
+  .stat-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .stat-card.green .stat-num { color: var(--accent); }
+  .stat-card.red .stat-num { color: var(--danger); }
+
+  /* Cards & Tables */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+  }
+  .card-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-title { font-size: 14px; font-weight: 600; }
+  .card-body { padding: 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+  }
+  td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #faf9f7; }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+  .badge-present { background: var(--accent-light); color: var(--accent-text); }
+  .badge-absent { background: var(--danger-light); color: var(--danger-text); }
+  .badge-late { background: var(--warn-light); color: var(--warn-text); }
+  .badge-tutor { background: #eef2ff; color: #3730a3; }
+  .badge-student { background: #fdf4ff; color: #7e22ce; }
+  .badge-confirmed { background: var(--accent-light); color: var(--accent-text); }
+  .badge-pending { background: var(--warn-light); color: var(--warn-text); }
+
+  .empty { padding: 40px 20px; text-align: center; color: var(--text-light); font-size: 13px; }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-grid .full { grid-column: 1 / -1; }
+
+  .status-picker { display: flex; gap: 8px; }
+  .status-opt {
+    flex: 1;
+    padding: 9px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    text-align: center;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    background: var(--bg);
+    transition: all 0.15s;
+    color: var(--text-muted);
+  }
+  .status-opt.sel-present { background: var(--accent-light); border-color: var(--accent); color: var(--accent-text); }
+  .status-opt.sel-absent { background: var(--danger-light); border-color: var(--danger); color: var(--danger-text); }
+  .status-opt.sel-late { background: var(--warn-light); border-color: var(--warn); color: var(--warn-text); }
+
+  .alert {
+    padding: 10px 14px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    margin-bottom: 14px;
+    display: none;
+  }
+  .alert-success { background: var(--accent-light); color: var(--accent-text); border: 1px solid #a7d4ba; }
+  .alert-error { background: var(--danger-light); color: var(--danger-text); border: 1px solid #f0bfbb; }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+    padding: 20px;
+    justify-content: center;
+  }
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .conflict-row { background: #fffbeb !important; }
+  .conflict-row td { color: var(--warn-text); }
+
+  .tab-row { display: flex; gap: 4px; margin-bottom: 20px; }
+  .inner-tab {
+    padding: 7px 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: 'DM Sans', sans-serif;
+  }
+  .inner-tab.active {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+    box-shadow: var(--shadow);
+  }
+
+  .user-info {
+    font-size: 13px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .user-name { font-weight: 600; color: var(--text); }
+  .logout-btn {
+    font-size: 12px;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-family: 'DM Sans', sans-serif;
+  }
+  .logout-btn:hover { background: var(--bg); color: var(--text); }
+
+  @media (max-width: 600px) {
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+    .form-grid { grid-template-columns: 1fr; }
+    .form-grid .full { grid-column: 1; }
+    .topbar { padding: 0 14px; }
+    .container { padding: 16px 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="logo"><div class="logo-dot"></div> Attendance Tracker</div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="role-switch" id="role-switch">
+      <button class="role-btn active" onclick="switchRole('tutor')">Tutor</button>
+      <button class="role-btn" onclick="switchRole('student')">Student / Parent</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== TUTOR LOGIN ===== -->
+<div class="container">
+<div id="page-tutor-login" class="page active">
+  <div class="login-wrap">
+    <div class="login-title">Tutor sign in</div>
+    <div class="login-sub">Enter your tutor password to access the full dashboard</div>
+    <div id="tutor-alert" class="alert"></div>
+    <div class="field"><label>Your name</label><input type="text" id="tutor-name-input" placeholder="e.g. Mr Adebayo"/></div>
+    <div class="field"><label>Tutor password</label><input type="password" id="tutor-pass-input" placeholder="Set this in Firebase config"/></div>
+    <button class="btn btn-primary btn-full" onclick="tutorLogin()">Sign in →</button>
+    <p style="font-size:12px;color:var(--text-light);margin-top:14px;text-align:center">First time? Follow the setup guide to set your password.</p>
+  </div>
+</div>
+
+<!-- ===== STUDENT LOGIN ===== -->
+<div id="page-student-login" class="page">
+  <div class="login-wrap">
+    <div class="login-title">Student / Parent view</div>
+    <div class="login-sub">Enter your name to view your attendance record and confirm sessions</div>
+    <div id="student-alert" class="alert"></div>
+    <div class="field"><label>Your full name</label><input type="text" id="student-name-input" placeholder="e.g. Amara Osei"/></div>
+    <button class="btn btn-accent btn-full" onclick="studentLogin()">View my record →</button>
+  </div>
+</div>
+
+<!-- ===== TUTOR DASHBOARD ===== -->
+<div id="page-tutor-dash" class="page">
+  <div class="section-head">
+    <div>
+      <div class="section-title">Dashboard</div>
+      <div style="font-size:13px;color:var(--text-muted);margin-top:2px">Welcome back, <span id="dash-tutor-name" style="font-weight:600"></span></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sm" onclick="loadTutorData()">↻ Refresh</button>
+      <button class="logout-btn" onclick="logout()">Sign out</button>
+    </div>
+  </div>
+
+  <div class="tab-row">
+    <button class="inner-tab active" onclick="tutorTab('log')">Log session</button>
+    <button class="inner-tab" onclick="tutorTab('records')">All records</button>
+    <button class="inner-tab" onclick="tutorTab('conflicts')">Conflicts</button>
+    <button class="inner-tab" onclick="tutorTab('summary')">Summary</button>
+  </div>
+
+  <!-- Log session -->
+  <div id="tutor-tab-log">
+    <div class="card">
+      <div class="card-head"><div class="card-title">Log a new session</div></div>
+      <div class="card-body">
+        <div id="log-alert" class="alert"></div>
+        <div class="form-grid">
+          <div class="field"><label>Student name</label><input type="text" id="log-student" placeholder="Full name"/></div>
+          <div class="field"><label>Session date</label><input type="date" id="log-date"/></div>
+          <div class="field"><label>Subject / topic</label><input type="text" id="log-subject" placeholder="e.g. Maths, English…"/></div>
+          <div class="field"><label>Duration</label>
+            <select id="log-dur">
+              <option>30 minutes</option><option>1 hour</option><option>1.5 hours</option><option>2 hours</option>
+            </select>
+          </div>
+          <div class="field full"><label>Attendance</label>
+            <div class="status-picker">
+              <div class="status-opt" onclick="pickStatus('present')">✓ Present</div>
+              <div class="status-opt" onclick="pickStatus('absent')">✗ Absent</div>
+              <div class="status-opt" onclick="pickStatus('late')">⏱ Late</div>
+            </div>
+          </div>
+          <div class="field full"><label>Notes (optional)</label><textarea id="log-notes" placeholder="Topics covered, homework set, any issues…"></textarea></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end">
+          <button class="btn btn-primary" onclick="logSession()">Save session →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- All records -->
+  <div id="tutor-tab-records" style="display:none">
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">All sessions</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" id="filter-student" placeholder="Filter by student…" style="width:180px;padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:13px;font-family:'DM Sans',sans-serif;background:var(--bg);outline:none" oninput="renderRecords()"/>
+        </div>
+      </div>
+      <div id="records-loading" class="loading"><div class="spinner"></div> Loading sessions…</div>
+      <div id="records-table" style="display:none"></div>
+    </div>
+  </div>
+
+  <!-- Conflicts -->
+  <div id="tutor-tab-conflicts" style="display:none">
+    <div class="card">
+      <div class="card-head"><div class="card-title">Conflicts — sessions where records don't match</div></div>
+      <div id="conflicts-table"></div>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div id="tutor-tab-summary" style="display:none">
+    <div class="stats-row" id="sum-stats"></div>
+    <div class="card">
+      <div class="card-head"><div class="card-title">Per-student breakdown</div></div>
+      <div id="summary-table"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== STUDENT DASHBOARD ===== -->
+<div id="page-student-dash" class="page">
+  <div class="section-head">
+    <div>
+      <div class="section-title">My attendance record</div>
+      <div style="font-size:13px;color:var(--text-muted);margin-top:2px">Viewing as <span id="student-display-name" style="font-weight:600;color:var(--text)"></span></div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sm" onclick="loadStudentData()">↻ Refresh</button>
+      <button class="logout-btn" onclick="logout()">← Back</button>
+    </div>
+  </div>
+
+  <div class="stats-row" id="student-stats"></div>
+
+  <div class="tab-row">
+    <button class="inner-tab active" onclick="studentTab('sessions')">My sessions</button>
+    <button class="inner-tab" onclick="studentTab('log')">Log a session myself</button>
+  </div>
+
+  <div id="student-tab-sessions">
+    <div class="card">
+      <div class="card-head"><div class="card-title">Sessions logged by tutor</div></div>
+      <div id="student-sessions-loading" class="loading"><div class="spinner"></div> Loading…</div>
+      <div id="student-sessions-table" style="display:none"></div>
+    </div>
+  </div>
+
+  <div id="student-tab-log" style="display:none">
+    <div class="card">
+      <div class="card-head"><div class="card-title">Log a session from your side</div></div>
+      <div class="card-body">
+        <p style="font-size:13px;color:var(--text-muted);margin-bottom:16px">If your tutor hasn't logged the session yet, you can add it here. Both records will be shown side by side.</p>
+        <div id="slog-alert" class="alert"></div>
+        <div class="form-grid">
+          <div class="field"><label>Session date</label><input type="date" id="slog-date"/></div>
+          <div class="field"><label>Subject</label><input type="text" id="slog-subject" placeholder="e.g. Maths"/></div>
+          <div class="field"><label>Duration</label>
+            <select id="slog-dur">
+              <option>30 minutes</option><option>1 hour</option><option>1.5 hours</option><option>2 hours</option>
+            </select>
+          </div>
+          <div class="field full"><label>Attendance</label>
+            <div class="status-picker">
+              <div class="status-opt" onclick="spickStatus('present')">✓ Present</div>
+              <div class="status-opt" onclick="spickStatus('absent')">✗ Absent</div>
+              <div class="status-opt" onclick="spickStatus('late')">⏱ Late</div>
+            </div>
+          </div>
+          <div class="field full"><label>Notes (optional)</label><textarea id="slog-notes" placeholder="What was covered…"></textarea></div>
+        </div>
+        <div style="display:flex;justify-content:flex-end">
+          <button class="btn btn-accent" onclick="studentLogSession()">Submit my record →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<script>
+// =====================================================
+// FIREBASE CONFIG — REPLACE WITH YOUR OWN VALUES
+// =====================================================
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+const TUTOR_PASSWORD = "YOUR_TUTOR_PASSWORD"; // Change this!
+// =====================================================
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+let currentRole = 'tutor';
+let currentUser = null;
+let allSessions = [];
+let selStatus = '';
+let selSStatus = '';
+
+// ---- Role switching ----
+function switchRole(role) {
+  currentRole = role;
+  document.querySelectorAll('.role-btn').forEach((b,i) => b.classList.toggle('active', ['tutor','student'][i] === role));
+  showPage(role === 'tutor' ? 'tutor-login' : 'student-login');
+}
+
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+}
+
+// ---- Auth ----
+function tutorLogin() {
+  const name = document.getElementById('tutor-name-input').value.trim();
+  const pass = document.getElementById('tutor-pass-input').value;
+  if (!name) return showAlert('tutor-alert', 'error', 'Please enter your name');
+  if (pass !== TUTOR_PASSWORD) return showAlert('tutor-alert', 'error', 'Incorrect password');
+  currentUser = { role: 'tutor', name };
+  document.getElementById('dash-tutor-name').textContent = name;
+  document.getElementById('log-date').valueAsDate = new Date();
+  showPage('tutor-dash');
+  loadTutorData();
+}
+
+function studentLogin() {
+  const name = document.getElementById('student-name-input').value.trim();
+  if (!name) return showAlert('student-alert', 'error', 'Please enter your name');
+  currentUser = { role: 'student', name };
+  document.getElementById('student-display-name').textContent = name;
+  document.getElementById('slog-date').valueAsDate = new Date();
+  showPage('student-dash');
+  loadStudentData();
+}
+
+function logout() {
+  currentUser = null; allSessions = [];
+  showPage(currentRole === 'tutor' ? 'tutor-login' : 'student-login');
+}
+
+// ---- Tutor tabs ----
+function tutorTab(tab) {
+  ['log','records','conflicts','summary'].forEach(t => {
+    document.getElementById('tutor-tab-' + t).style.display = t === tab ? 'block' : 'none';
+  });
+  document.querySelectorAll('.inner-tab').forEach((b,i) => b.classList.toggle('active', ['log','records','conflicts','summary'][i] === tab));
+  if (tab === 'records') renderRecords();
+  if (tab === 'conflicts') renderConflicts();
+  if (tab === 'summary') renderSummary();
+}
+
+function studentTab(tab) {
+  ['sessions','log'].forEach(t => {
+    document.getElementById('student-tab-' + t).style.display = t === tab ? 'block' : 'none';
+  });
+  document.querySelectorAll('#page-student-dash .inner-tab').forEach((b,i) => b.classList.toggle('active', ['sessions','log'][i] === tab));
+}
+
+// ---- Status pickers ----
+function pickStatus(s) {
+  selStatus = s;
+  document.querySelectorAll('#tutor-tab-log .status-opt').forEach(el => {
+    el.className = 'status-opt' + (el.textContent.toLowerCase().includes(s) ? ' sel-' + s : '');
+  });
+}
+function spickStatus(s) {
+  selSStatus = s;
+  document.querySelectorAll('#student-tab-log .status-opt').forEach(el => {
+    el.className = 'status-opt' + (el.textContent.toLowerCase().includes(s) ? ' sel-' + s : '');
+  });
+}
+
+// ---- Alert helper ----
+function showAlert(id, type, msg) {
+  const el = document.getElementById(id);
+  el.className = 'alert alert-' + type;
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 4000);
+}
+
+// ---- Firestore: Log session (tutor) ----
+async function logSession() {
+  const student = document.getElementById('log-student').value.trim();
+  const date = document.getElementById('log-date').value;
+  const subject = document.getElementById('log-subject').value.trim();
+  const duration = document.getElementById('log-dur').value;
+  const notes = document.getElementById('log-notes').value.trim();
+  if (!student || !date || !selStatus) return showAlert('log-alert', 'error', 'Please fill in student, date and attendance status');
+  try {
+    await db.collection('sessions').add({
+      student, date, subject, duration, notes,
+      status: selStatus,
+      loggedBy: 'tutor',
+      tutorName: currentUser.name,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    showAlert('log-alert', 'success', 'Session saved successfully!');
+    document.getElementById('log-student').value = '';
+    document.getElementById('log-subject').value = '';
+    document.getElementById('log-notes').value = '';
+    selStatus = '';
+    document.querySelectorAll('#tutor-tab-log .status-opt').forEach(el => el.className = 'status-opt');
+    loadTutorData();
+  } catch(e) {
+    showAlert('log-alert', 'error', 'Error saving: ' + e.message);
+  }
+}
+
+// ---- Firestore: Log session (student) ----
+async function studentLogSession() {
+  const date = document.getElementById('slog-date').value;
+  const subject = document.getElementById('slog-subject').value.trim();
+  const duration = document.getElementById('slog-dur').value;
+  const notes = document.getElementById('slog-notes').value.trim();
+  if (!date || !selSStatus) return showAlert('slog-alert', 'error', 'Please fill in date and attendance status');
+  try {
+    await db.collection('sessions').add({
+      student: currentUser.name, date, subject, duration, notes,
+      status: selSStatus,
+      loggedBy: 'student',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    showAlert('slog-alert', 'success', 'Your record has been submitted!');
+    document.getElementById('slog-subject').value = '';
+    document.getElementById('slog-notes').value = '';
+    selSStatus = '';
+    document.querySelectorAll('#student-tab-log .status-opt').forEach(el => el.className = 'status-opt');
+    loadStudentData();
+    studentTab('sessions');
+  } catch(e) {
+    showAlert('slog-alert', 'error', 'Error: ' + e.message);
+  }
+}
+
+// ---- Load tutor data ----
+async function loadTutorData() {
+  try {
+    const snap = await db.collection('sessions').orderBy('date','desc').get();
+    allSessions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderRecords();
+    renderSummary();
+  } catch(e) { console.error(e); }
+}
+
+// ---- Load student data ----
+async function loadStudentData() {
+  const name = currentUser.name.toLowerCase();
+  const el = document.getElementById('student-sessions-table');
+  const ld = document.getElementById('student-sessions-loading');
+  ld.style.display = 'flex'; el.style.display = 'none';
+  try {
+    const snap = await db.collection('sessions').orderBy('date','desc').get();
+    const mine = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(s => s.student.toLowerCase() === name);
+    ld.style.display = 'none'; el.style.display = 'block';
+    renderStudentSessions(mine);
+    renderStudentStats(mine);
+  } catch(e) { ld.innerHTML = 'Error loading data: ' + e.message; }
+}
+
+// ---- Render: records table ----
+function renderRecords() {
+  const filter = (document.getElementById('filter-student')?.value || '').toLowerCase();
+  const el = document.getElementById('records-table');
+  const ld = document.getElementById('records-loading');
+  const data = allSessions.filter(s => !filter || s.student.toLowerCase().includes(filter));
+  ld.style.display = 'none'; el.style.display = 'block';
+  if (!data.length) { el.innerHTML = '<div class="empty">No sessions found</div>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Date</th><th>Student</th><th>Subject</th><th>Duration</th><th>Status</th><th>Logged by</th><th>Notes</th><th></th></tr></thead><tbody>`
+    + data.map(s => `<tr>
+      <td><span style="font-family:'DM Mono',monospace;font-size:12px">${s.date}</span></td>
+      <td style="font-weight:500">${s.student}</td>
+      <td>${s.subject || '—'}</td>
+      <td>${s.duration}</td>
+      <td>${badgeHtml(s.status)}</td>
+      <td><span class="badge badge-${s.loggedBy}">${s.loggedBy === 'tutor' ? 'Tutor' : 'Student'}</span></td>
+      <td style="color:var(--text-muted);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.notes || '—'}</td>
+      <td><button class="btn btn-sm btn-danger" onclick="deleteSession('${s.id}')">Delete</button></td>
+    </tr>`).join('') + `</tbody></table>`;
+}
+
+// ---- Render: conflicts ----
+function renderConflicts() {
+  const byStudentDate = {};
+  allSessions.forEach(s => {
+    const key = s.student.toLowerCase() + '|' + s.date;
+    if (!byStudentDate[key]) byStudentDate[key] = [];
+    byStudentDate[key].push(s);
+  });
+  const conflicts = Object.values(byStudentDate).filter(g => {
+    if (g.length < 2) return false;
+    const statuses = [...new Set(g.map(s => s.status))];
+    return statuses.length > 1;
+  });
+  const el = document.getElementById('conflicts-table');
+  if (!conflicts.length) { el.innerHTML = '<div class="empty">No conflicts found — all records match</div>'; return; }
+  let html = `<table><thead><tr><th>Date</th><th>Student</th><th>Tutor says</th><th>Student says</th><th>Subject</th></tr></thead><tbody>`;
+  conflicts.forEach(group => {
+    const tutor = group.find(s => s.loggedBy === 'tutor');
+    const student = group.find(s => s.loggedBy === 'student');
+    html += `<tr class="conflict-row">
+      <td><span style="font-family:'DM Mono',monospace;font-size:12px">${group[0].date}</span></td>
+      <td style="font-weight:500">${group[0].student}</td>
+      <td>${tutor ? badgeHtml(tutor.status) : '<span style="color:var(--text-light)">Not logged</span>'}</td>
+      <td>${student ? badgeHtml(student.status) : '<span style="color:var(--text-light)">Not logged</span>'}</td>
+      <td>${group[0].subject || '—'}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  el.innerHTML = html;
+}
+
+// ---- Render: summary ----
+function renderSummary() {
+  const students = {};
+  allSessions.filter(s => s.loggedBy === 'tutor').forEach(s => {
+    if (!students[s.student]) students[s.student] = { total: 0, present: 0, absent: 0, late: 0 };
+    students[s.student].total++;
+    students[s.student][s.status]++;
+  });
+  const total = allSessions.filter(s => s.loggedBy === 'tutor').length;
+  const present = allSessions.filter(s => s.loggedBy === 'tutor' && s.status === 'present').length;
+  const absent = allSessions.filter(s => s.loggedBy === 'tutor' && s.status === 'absent').length;
+  document.getElementById('sum-stats').innerHTML = `
+    <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">Total sessions</div></div>
+    <div class="stat-card green"><div class="stat-num">${total ? Math.round(present/total*100) : 0}%</div><div class="stat-label">Attendance rate</div></div>
+    <div class="stat-card red"><div class="stat-num">${absent}</div><div class="stat-label">Absences</div></div>`;
+  const el = document.getElementById('summary-table');
+  if (!Object.keys(students).length) { el.innerHTML = '<div class="empty">No data yet</div>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Student</th><th>Sessions</th><th>Present</th><th>Late</th><th>Absent</th><th>Rate</th></tr></thead><tbody>`
+    + Object.entries(students).map(([name, d]) =>
+      `<tr><td style="font-weight:500">${name}</td><td>${d.total}</td><td style="color:var(--accent)">${d.present}</td><td style="color:var(--warn)">${d.late}</td><td style="color:var(--danger)">${d.absent}</td><td><strong>${Math.round(d.present/d.total*100)}%</strong></td></tr>`
+    ).join('') + '</tbody></table>';
+}
+
+// ---- Render: student sessions ----
+function renderStudentSessions(sessions) {
+  const el = document.getElementById('student-sessions-table');
+  if (!sessions.length) { el.innerHTML = '<div class="empty">No sessions found for your name yet</div>'; return; }
+  el.innerHTML = `<table><thead><tr><th>Date</th><th>Subject</th><th>Duration</th><th>Status</th><th>Logged by</th><th>Notes</th></tr></thead><tbody>`
+    + sessions.map(s => `<tr>
+      <td><span style="font-family:'DM Mono',monospace;font-size:12px">${s.date}</span></td>
+      <td>${s.subject || '—'}</td>
+      <td>${s.duration}</td>
+      <td>${badgeHtml(s.status)}</td>
+      <td><span class="badge badge-${s.loggedBy}">${s.loggedBy === 'tutor' ? 'Tutor' : 'You'}</span></td>
+      <td style="color:var(--text-muted)">${s.notes || '—'}</td>
+    </tr>`).join('') + '</tbody></table>';
+}
+
+// ---- Render: student stats ----
+function renderStudentStats(sessions) {
+  const tutorSessions = sessions.filter(s => s.loggedBy === 'tutor');
+  const total = tutorSessions.length;
+  const present = tutorSessions.filter(s => s.status === 'present').length;
+  const absent = tutorSessions.filter(s => s.status === 'absent').length;
+  document.getElementById('student-stats').innerHTML = `
+    <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-label">Sessions logged</div></div>
+    <div class="stat-card green"><div class="stat-num">${total ? Math.round(present/total*100) : 0}%</div><div class="stat-label">Attendance rate</div></div>
+    <div class="stat-card red"><div class="stat-num">${absent}</div><div class="stat-label">Absences</div></div>`;
+}
+
+// ---- Delete ----
+async function deleteSession(id) {
+  if (!confirm('Delete this session permanently?')) return;
+  await db.collection('sessions').doc(id).delete();
+  loadTutorData();
+}
+
+// ---- Badge ----
+function badgeHtml(status) {
+  const map = { present: 'Present', absent: 'Absent', late: 'Late' };
+  return `<span class="badge badge-${status}">${map[status] || status}</span>`;
+}
+</script>
+</body>
+</html>
